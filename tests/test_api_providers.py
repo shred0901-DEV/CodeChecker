@@ -110,5 +110,33 @@ class TestAPIProviders(unittest.TestCase):
         self.assertTrue(masked.endswith("cdef"))
         self.assertIn("...", masked)
 
+    @patch("requests.post")
+    def test_gemini_model_name_url_sanitization(self, mock_post):
+        """Gemini のモデル名に特殊文字が含まれてもURLパスインジェクションされないこと"""
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"text": "ok"}]}}]
+        }
+        mock_post.return_value = mock_resp
+
+        provider = GeminiProvider(api_key="AIzaSyTestKey", model_name="../../evil?x=1")
+        provider.generate_explanation({"title": "Test", "id": "4"}, "code")
+        args, _ = mock_post.call_args
+        self.assertNotIn("../../", args[0])
+        self.assertIn("..%2F..%2Fevil%3Fx%3D1:generateContent", args[0])
+
+    @patch("codechecker.ai.api_providers.OpenAIProvider.generate_explanation")
+    def test_rate_limit_error_not_cached(self, mock_gen):
+        """HTTP 429 利用制限メッセージはキャッシュに保存されないこと"""
+        mock_gen.return_value = "**[利用制限 (HTTP 429)]** クォータ上限に達しました。"
+        self.ai.set_provider("chatgpt", save=False)
+        self.ai.update_api_settings("chatgpt", api_key="sk-test", save=False)
+
+        finding = {"id": "f-429", "title": "Test", "file": "a.py", "line": 1, "code": "x=1"}
+        res = self.ai.explain_finding(finding)
+        self.assertIn("利用制限", res["text"])
+        self.assertEqual(len(self.ai._cache), 0)
+
 if __name__ == "__main__":
     unittest.main()

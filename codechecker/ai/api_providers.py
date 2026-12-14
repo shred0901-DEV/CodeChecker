@@ -1,3 +1,4 @@
+import urllib.parse
 import requests
 from typing import Dict, Any, List, Optional
 from .base import BaseLLMProvider
@@ -159,7 +160,8 @@ class GeminiProvider(BaseAPIProvider):
 
     def _send_request(self, user_prompt: str, system_prompt: str) -> str:
         model = self.model_name or "gemini-3.8-flash"
-        url = f"{self.BASE_URL}/{model}:generateContent"
+        safe_model = urllib.parse.quote(model, safe="")
+        url = f"{self.BASE_URL}/{safe_model}:generateContent"
         headers = {
             "x-goog-api-key": self.api_key,
             "Content-Type": "application/json"

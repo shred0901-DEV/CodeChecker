@@ -250,9 +250,10 @@ class AIManager:
             "model": current_model
         }
 
-        # 対策1: エラーやタイムアウト時はキャッシュに保存しない (再試行を可能にする)
+        # 対策1: エラーやタイムアウト、利用制限時はキャッシュに保存しない (再試行を可能にする)
         is_error = (
             text.startswith("**[タイムアウト]") or 
+            text.startswith("**[利用制限") or
             text.startswith("**[Ollama エラー]") or 
             text.startswith("**[Ollama 通信エラー]") or
             text.startswith("**[Ollama 接続不可]") or

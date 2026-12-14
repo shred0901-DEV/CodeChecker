@@ -111,8 +111,40 @@ class AppAPI:
             return True
         return False
 
+    def _is_within_allowed_scope(self, resolved_path: str) -> bool:
+        """解決されたパスがスキャン対象またはアプリ一時ディレクトリ配下にあるか境界検証する"""
+        if not self.current_results:
+            return True
+
+        norm_resolved = os.path.normcase(os.path.abspath(resolved_path))
+
+        # 1. スキャン結果の findings に含まれるファイルと一致
+        for f in self.current_results.get("findings", []):
+            fp = f.get("full_path")
+            if fp and os.path.normcase(os.path.abspath(fp)) == norm_resolved:
+                return True
+
+        # 2. スキャン対象ディレクトリ / 単一ファイルの配下
+        base_target = self.current_results.get("target_path", "")
+        if base_target:
+            norm_base = os.path.normcase(os.path.abspath(base_target))
+            if os.path.isdir(base_target):
+                if norm_resolved == norm_base or norm_resolved.startswith(norm_base + os.sep):
+                    return True
+            elif norm_resolved == norm_base:
+                return True
+
+        # 3. アプリ一時展開ディレクトリ (.temp) の配下
+        temp_root = getattr(self.engine.file_manager, "temp_root", None)
+        if temp_root:
+            norm_temp = os.path.normcase(os.path.abspath(temp_root))
+            if norm_resolved.startswith(norm_temp + os.sep):
+                return True
+
+        return False
+
     def _resolve_target_file(self, target_ref: str) -> Optional[str]:
-        """target_ref から実ファイルパスを解決する共通ヘルパー"""
+        """target_ref から実ファイルパスを解決する共通ヘルパー (パス境界検証付き)"""
         if not target_ref:
             return None
 
@@ -124,9 +156,12 @@ class AppAPI:
             clean_ref = clean_ref[7:]
         clean_ref = urllib.parse.unquote(clean_ref).replace("/", os.sep)
 
-        # 既に絶対パスで存在する場合
+        # 既に絶対パスで存在する場合 (スキャン対象外の外部パス脱出を遮断)
         if os.path.isabs(clean_ref) and os.path.exists(clean_ref):
-            return clean_ref
+            abs_path = os.path.abspath(clean_ref)
+            if self._is_within_allowed_scope(abs_path):
+                return abs_path
+            return None
 
         if self.current_results:
             findings = self.current_results.get("findings", [])
@@ -138,16 +173,16 @@ class AppAPI:
                 rel_path = f.get("file", "")
                 if full_path and os.path.exists(full_path):
                     if clean_ref.endswith(os.path.basename(full_path)) or clean_ref == rel_path.replace("/", os.sep):
-                        return full_path
+                        return os.path.abspath(full_path)
 
-            # B. ターゲットディレクトリ / 単一ファイルからの照合
+            # B. ターゲットディレクトリ / 単一ファイルからの照合 (パストラバーサル防止)
             if os.path.isdir(base_target):
-                candidate = os.path.join(base_target, clean_ref)
-                if os.path.exists(candidate):
+                candidate = os.path.abspath(os.path.join(base_target, clean_ref))
+                if os.path.exists(candidate) and self._is_within_allowed_scope(candidate):
                     return candidate
             elif os.path.isfile(base_target):
                 if os.path.basename(base_target).lower() == os.path.basename(clean_ref).lower() or base_target == clean_ref:
-                    return base_target
+                    return os.path.abspath(base_target)
 
         return None
 
@@ -178,9 +213,9 @@ class AppAPI:
                 "error": f"該当のファイルが見つかりませんでした: {clean_ref}"
             }
 
-        # 3. PEバイナリ (EXE/DLL) の場合はエクスプローラー起動へ委譲 (UX-01)
+        # 3. PEバイナリ・実行形式・ショートカットの場合はエクスプローラー起動へ委譲 (UX-01 & SEC)
         ext = os.path.splitext(resolved_path)[1].lower()
-        if ext in {".exe", ".dll", ".sys", ".ocx"}:
+        if ext in {".exe", ".dll", ".sys", ".ocx", ".msi", ".scr", ".com", ".lnk"}:
             return self.open_file_location(target_ref)
 
         # 4. ZIP一時展開ファイルかどうかの判定
@@ -205,6 +240,10 @@ class AppAPI:
                 opened_via_vscode = False
 
         if not opened_via_vscode:
+            # os.startfile() で直接実行され得るスクリプト拡張子は安全のためエクスプローラー表示へ委譲
+            executable_script_exts = {".bat", ".cmd", ".vbs", ".vbe", ".ps1", ".hta", ".wsf", ".jse", ".js", ".wsh", ".reg"}
+            if ext in executable_script_exts:
+                return self.open_file_location(target_ref)
             try:
                 # Windowsの既定エディタ(メモ帳、VSCode等)で開く
                 os.startfile(resolved_path)

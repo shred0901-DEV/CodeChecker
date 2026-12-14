@@ -44,5 +44,34 @@ class TestAppAPI(unittest.TestCase):
         mock_open_loc.assert_called_once_with(self.sample_exe)
         self.assertTrue(res["success"])
 
+    def test_resolve_target_file_blocks_path_traversal(self):
+        """スキャン実行後、対象ディレクトリ外へのパストラバーサルや外部絶対パスを遮断すること"""
+        target_dir = os.path.abspath("tests/sample_target")
+        self.api.current_results = {
+            "target_path": target_dir,
+            "findings": []
+        }
+        # スキャン対象外への相対パス脱出 (../../main.py)
+        escaped = self.api._resolve_target_file("../../main.py")
+        self.assertIsNone(escaped)
+        # スキャン対象外の絶対パス
+        outside_abs = os.path.abspath("main.py")
+        self.assertIsNone(self.api._resolve_target_file(outside_abs))
+        # スキャン対象内の正当なファイルは解決できること
+        inside = self.api._resolve_target_file("vulnerable_app.py")
+        self.assertEqual(inside, os.path.abspath(self.sample_py))
+
+    @patch("codechecker.api.AppAPI.open_file_location")
+    @patch("shutil.which", return_value=None)
+    def test_open_source_file_delegates_script_when_no_vscode(self, mock_which, mock_open_loc):
+        """VS Code未導入時、os.startfileで実行され得るスクリプト(.bat等)をopen_file_locationへ安全委譲すること"""
+        bat_path = os.path.abspath("run.bat")
+        if not os.path.exists(bat_path):
+            self.skipTest("run.bat が存在しません")
+        mock_open_loc.return_value = {"success": True, "path": bat_path}
+        res = self.api.open_source_file(bat_path)
+        mock_open_loc.assert_called_once_with(bat_path)
+        self.assertTrue(res["success"])
+
 if __name__ == "__main__":
     unittest.main()

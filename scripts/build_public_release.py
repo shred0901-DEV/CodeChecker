@@ -139,16 +139,21 @@ def build_public_release():
                 copied_count += 1
         print(f"      ホワイトリスト同期完了 ({copied_count} 個のエントリを配置)")
 
-    # 6. アプリケーションコード & アセットのコピー
+    # 6. アプリケーションコード & アセットのコピー (外部非公開ドキュメントは除外)
     print("[6/7] CodeChecker のコードおよびアセットをコピー中...")
     for mod_name in ["codechecker", "web", "docs"]:
         target_mod = os.path.join(target_dir, mod_name)
         if os.path.exists(target_mod):
             shutil.rmtree(target_mod)
+        ignore_patterns = (
+            shutil.ignore_patterns("__pycache__", "*.pyc", "WORKFLOW_RULES.md", "AUDIT_AND_HANDOVER.md")
+            if mod_name == "docs"
+            else shutil.ignore_patterns("__pycache__", "*.pyc")
+        )
         shutil.copytree(
             os.path.join(base_dir, mod_name),
             target_mod,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
+            ignore=ignore_patterns
         )
 
     # サンプルファイル
@@ -208,11 +213,12 @@ if %ERRORLEVEL% NEQ 0 (
         f.write(run_bat_content)
 
     # 同梱Python専用サイレントランチャー (run_silent.vbs)
+    # pythonw.exe + SW_SHOWNORMAL (1) でコンソールを出さず、GUIウィンドウの非表示継承を防止
     run_vbs_content = """Set ws = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 strPath = fso.GetParentFolderName(WScript.ScriptFullName)
 ws.CurrentDirectory = strPath
-ws.Run Chr(34) & strPath & "\\python\\python.exe" & Chr(34) & " main.py", 0, False
+ws.Run Chr(34) & strPath & "\\python\\pythonw.exe" & Chr(34) & " " & Chr(34) & strPath & "\\main.py" & Chr(34), 1, False
 """
     with open(os.path.join(target_dir, "run_silent.vbs"), "w", encoding="utf-8") as f:
         f.write(run_vbs_content)

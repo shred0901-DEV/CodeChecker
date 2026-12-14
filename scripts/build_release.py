@@ -27,10 +27,11 @@ def build_release():
         os.path.join(release_dir, "web")
     )
 
-    # 3. docs のコピー
+    # 3. docs のコピー (外部非公開の内部開発ドキュメントは除外)
     shutil.copytree(
         os.path.join(base_dir, "docs"),
-        os.path.join(release_dir, "docs")
+        os.path.join(release_dir, "docs"),
+        ignore=shutil.ignore_patterns("WORKFLOW_RULES.md", "AUDIT_AND_HANDOVER.md")
     )
 
     # 4. 学習・検証用サンプル（ソースコード ＆ EXE/DLLバイナリ）の準備

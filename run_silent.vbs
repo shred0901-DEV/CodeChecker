@@ -1,6 +1,7 @@
-' CodeChecker Silent Launcher
-' コマンドプロンプトの黒い画面を表示せずにアプリを起動します
+' CodeChecker Silent Launcher (uses pythonw.exe with SW_SHOWNORMAL to avoid SW_HIDE inheritance)
 Set WshShell = CreateObject("WScript.Shell")
-WshShell.CurrentDirectory = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)
-WshShell.Run "cmd /c run.bat", 0, False
+Set fso = CreateObject("Scripting.FileSystemObject")
+strPath = fso.GetParentFolderName(WScript.ScriptFullName)
+WshShell.CurrentDirectory = strPath
+WshShell.Run "pythonw.exe " & Chr(34) & strPath & "\main.py" & Chr(34), 1, False
 
