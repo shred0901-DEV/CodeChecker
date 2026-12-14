@@ -111,7 +111,7 @@ class OpenAIProvider(BaseAPIProvider):
         }
         
         is_reasoning_model = model.startswith(("o1", "o3"))
-        
+
         payload: Dict[str, Any] = {
             "model": model,
             "messages": [
@@ -119,10 +119,6 @@ class OpenAIProvider(BaseAPIProvider):
                 {"role": "user", "content": user_prompt}
             ]
         }
-        
-        # 推論モデル (o1, o3-mini) は temperature 非対応の場合がある
-        if not is_reasoning_model:
-            payload["temperature"] = 0.2
 
         res = requests.post(self.ENDPOINT, headers=headers, json=payload, timeout=self.timeout)
         res.raise_for_status()
@@ -148,8 +144,7 @@ class AnthropicProvider(BaseAPIProvider):
             "system": system_prompt,
             "messages": [
                 {"role": "user", "content": user_prompt}
-            ],
-            "temperature": 0.2
+            ]
         }
         res = requests.post(self.ENDPOINT, headers=headers, json=payload, timeout=self.timeout)
         res.raise_for_status()
@@ -180,7 +175,6 @@ class GeminiProvider(BaseAPIProvider):
                 }
             ],
             "generationConfig": {
-                "temperature": 0.2,
                 "maxOutputTokens": 4096
             }
         }

@@ -55,6 +55,7 @@ class TestAPIProviders(unittest.TestCase):
         self.assertIn("Authorization", kwargs["headers"])
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer sk-openai-key")
         self.assertEqual(kwargs["json"]["model"], "gpt-4o-mini")
+        self.assertNotIn("temperature", kwargs["json"])
 
     @patch("requests.post")
     def test_anthropic_provider_request(self, mock_post):
@@ -76,6 +77,7 @@ class TestAPIProviders(unittest.TestCase):
         self.assertEqual(kwargs["headers"]["anthropic-version"], "2023-06-01")
         self.assertEqual(kwargs["json"]["model"], "claude-3-7-sonnet-20250219")
         self.assertIn("max_tokens", kwargs["json"])
+        self.assertNotIn("temperature", kwargs["json"])
 
     @patch("requests.post")
     def test_gemini_provider_request(self, mock_post):
@@ -97,6 +99,7 @@ class TestAPIProviders(unittest.TestCase):
         args, kwargs = mock_post.call_args
         self.assertEqual(kwargs["headers"]["x-goog-api-key"], "AIzaSyTestKey")
         self.assertIn("gemini-3.8-flash", args[0])
+        self.assertNotIn("temperature", kwargs["json"]["generationConfig"])
 
     def test_api_key_masking(self):
         """APIキーがステータス取得時に適切にマスキングされること"""
